@@ -1347,6 +1347,36 @@ table.data.data-modules tbody tr td { border: none; }
 .hist-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 .hist-sub b { color: var(--ink-2); font-weight: 700; }
 
+/* ---------- جرس الطلبات الجديدة ---------- */
+.bell-btn {
+  position: relative;
+  width: 40px; height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease);
+}
+.bell-btn:hover { background: var(--surface-3); color: var(--brand-600); border-color: var(--brand-500); }
+.bell-btn svg { width: 19px; height: 19px; }
+.bell-btn.has-new { color: var(--brand-600); border-color: var(--brand-500); }
+.bell-badge {
+  position: absolute;
+  top: -5px; inset-inline-start: -5px;
+  min-width: 18px; height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #C0392B;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+  line-height: 1;
+}
+.bell-badge.hidden { display: none; }
+
 </style>
 <script>
   try {
@@ -1447,14 +1477,14 @@ table.data.data-modules tbody tr td { border: none; }
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>
         الرئيسية
       </a>
-      <a class="nav-item" href="#/services" data-view="services">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
-        الخدمات
-      </a>
       <a class="nav-item" href="#/requests" data-view="requests">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
         الطلبات
         <span class="nav-badge hidden" id="navNewBadge">0</span>
+      </a>
+      <a class="nav-item" href="#/services" data-view="services">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
+        الخدمات
       </a>
       <a class="nav-item" href="#/reports" data-view="reports">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
@@ -1496,6 +1526,10 @@ table.data.data-modules tbody tr td { border: none; }
           <input type="search" id="globalSearch" placeholder="ابحث بكود الطالب أو الاسم أو رقم الطلب…" aria-label="بحث">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
         </div>
+        <button class="bell-btn" type="button" id="bellBtn" aria-label="الطلبات الجديدة" title="الطلبات الجديدة">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 16v-5a6 6 0 1 0-12 0v5l-1.6 2.2h15.2z"/><path d="M9.5 20.5a2.6 2.6 0 0 0 5 0"/></svg>
+          <span class="bell-badge hidden" id="bellBadge">0</span>
+        </button>
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="تبديل الوضع"></button>
         <button class="btn btn-ghost" type="button" id="logoutBtn" style="height:40px;font-size:12.5px">خروج</button>
       </div>
@@ -4117,14 +4151,21 @@ window.LOTUS_CONFIG = {
     }
   }
 
+  /* ثلاث مراحل بس: استلام → جاري المراجعة → انتهاء
+     'finishing' كانت مرحلة قديمة، وبتتعامل كـ progress عشان الطلبات القديمة ماتبانش راجعة لورا */
+  function normalizeStatus(status) {
+    if (status === 'finishing') return 'progress';
+    if (status === 'progress' || status === 'done') return status;
+    return 'new';
+  }
+
   function statusInfo(status) {
+    var key = normalizeStatus(status);
     var out;
-    switch (status) {
-      case 'progress': out = { key: 'progress', label: 'جاري', full: 'جاري مراجعة الطلب', chip: 'chip-progress' }; break;
-      case 'finishing': out = { key: 'finishing', label: 'جاري الانتهاء', full: 'جاري الانتهاء', chip: 'chip-finishing' }; break;
-      case 'done': out = { key: 'done', label: 'تم', full: 'جاهز للاستلام', chip: 'chip-done' }; break;
-      default: out = { key: 'new', label: 'جديد', full: 'تم استلام الطلب', chip: 'chip-new' };
-    }
+    if (key === 'progress') out = { key: 'progress', label: 'مراجعة', full: 'جاري مراجعة الطلب', chip: 'chip-progress' };
+    else if (key === 'done') out = { key: 'done', label: 'انتهاء', full: 'انتهاء — جاهز للاستلام', chip: 'chip-done' };
+    else out = { key: 'new', label: 'استلام', full: 'تم استلام الطلب', chip: 'chip-new' };
+    if (status === 'finishing') out.legacy = 'finishing';
     if (STATUS_LABELS[out.key]) {
       out.full = STATUS_LABELS[out.key];
       out.label = STATUS_LABELS[out.key];
@@ -4132,7 +4173,7 @@ window.LOTUS_CONFIG = {
     return out;
   }
 
-  var STATUS_ORDER = ['new', 'progress', 'finishing', 'done'];
+  var STATUS_ORDER = ['new', 'progress', 'done'];
 
   window.Lotus = {
     cfg: CFG,
@@ -4155,6 +4196,7 @@ window.LOTUS_CONFIG = {
     escape: escapeHtml,
     toast: toast,
     status: statusInfo,
+    normalizeStatus: normalizeStatus,
     setStatusLabels: setStatusLabels,
     STATUS_ORDER: STATUS_ORDER
   };
@@ -4467,7 +4509,10 @@ window.LOTUS_SEED = {
 
   function statusCounts(list) {
     var out = { new: 0, progress: 0, finishing: 0, done: 0, all: list.length };
-    list.forEach(function (r) { if (out[r.status] != null) out[r.status]++; });
+    list.forEach(function (r) {
+      var k = L.normalizeStatus(r.status);
+      if (out[k] != null) out[k]++;
+    });
     return out;
   }
 
@@ -4990,6 +5035,43 @@ window.LOTUS_SEED = {
     listeners.push({ ref: ref, event: 'value', cb: cb });
   }
 
+  /* ---------- عدّاد الطلبات الجديدة + الجرس ---------- */
+  var SEEN_KEY = 'lotus.requestsSeen';
+
+  function seenAt() {
+    try { return parseInt(localStorage.getItem(SEEN_KEY) || '0', 10) || 0; } catch (e) { return 0; }
+  }
+
+  function markRequestsSeen() {
+    try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch (e) {}
+    updateBadges();
+  }
+
+  function newRequestsCount() {
+    var since = seenAt();
+    var reqs = state.requests || {};
+    return Object.keys(reqs).filter(function (k) {
+      var r = reqs[k] || {};
+      return r.status === 'new' && ts(r.createdAt) > since && !r.archivedAt;
+    }).length;
+  }
+
+  function updateBadges() {
+    var fresh = newRequestsCount();
+    var nav = el('navNewBadge');
+    if (nav) {
+      nav.textContent = fresh;
+      nav.classList.toggle('hidden', fresh === 0);
+    }
+    var bell = el('bellBadge');
+    if (bell) {
+      bell.textContent = fresh;
+      bell.classList.toggle('hidden', fresh === 0);
+    }
+    var bellBtn = el('bellBtn');
+    if (bellBtn) bellBtn.classList.toggle('has-new', fresh > 0);
+  }
+
   var refresh = debounce(function () {
     if (!state.isAdmin) return;
     renderRoute();
@@ -5028,12 +5110,7 @@ window.LOTUS_SEED = {
     }
     watch('requests', function (v) {
       state.requests = v;
-      var badge = el('navNewBadge');
-      if (badge) {
-        var fresh = Object.keys(v).filter(function (k) { return v[k] && v[k].status === 'new'; }).length;
-        badge.textContent = fresh;
-        badge.classList.toggle('hidden', fresh === 0);
-      }
+      updateBadges();
       sweepArchive();
       refresh();
     });
@@ -5102,7 +5179,7 @@ window.LOTUS_SEED = {
         employee: r.employee || '',
         values: r.values || {},
         labels: r.labels || {},
-        status: ['new', 'progress', 'finishing', 'done'].indexOf(r.status) >= 0 ? r.status : 'new',
+        status: L.normalizeStatus(r.status),
         createdAt: created,
         updatedAt: ts(r.updatedAt) || created,
         duration: r.duration || '',
@@ -5251,10 +5328,9 @@ window.LOTUS_SEED = {
 
     host.innerHTML = legacyBanner +
       '<div class="stat-grid">' +
-        statCard('طلبات جديدة', counts['new'], 'مستنية الاستلام', 'stat-new', 'statNew', 'new') +
-        statCard('جاري', counts.progress, 'تحت المراجعة', 'stat-progress', 'statProgress', 'progress') +
-        statCard('جاري الانتهاء', counts.finishing, 'في الختم أو التنفيذ', 'stat-finishing', 'statFinishing', 'finishing') +
-        statCard('تم اليوم', today.filter(function (r) { return r.status === 'done'; }).length, 'جاهزة للاستلام', 'stat-done', 'statDone', 'done') +
+        statCard('استلام الطلب', counts['new'], 'مستنية الاستلام', 'stat-new', 'statNew', 'new') +
+        statCard('جاري مراجعة الطلب', counts.progress, 'تحت المراجعة', 'stat-progress', 'statProgress', 'progress') +
+        statCard('انتهاء اليوم', today.filter(function (r) { return L.normalizeStatus(r.status) === 'done'; }).length, 'جاهزة للاستلام', 'stat-done', 'statDone', 'done') +
       '</div>' +
 
       '<div class="split split-editor">' +
@@ -5294,8 +5370,7 @@ window.LOTUS_SEED = {
 
     animateNumber(el('statNew'), counts['new']);
     animateNumber(el('statProgress'), counts.progress);
-    animateNumber(el('statFinishing'), counts.finishing);
-    animateNumber(el('statDone'), today.filter(function (r) { return r.status === 'done'; }).length);
+    animateNumber(el('statDone'), today.filter(function (r) { return L.normalizeStatus(r.status) === 'done'; }).length);
 
     var legacyBtn = el('legacyImport');
     if (legacyBtn) legacyBtn.addEventListener('click', importLegacy);
@@ -5315,9 +5390,8 @@ window.LOTUS_SEED = {
   /* كارت الرئيسية بيفتح تفاصيل قابلة للفلترة والطباعة */
   var STAT_KINDS = {
     'new': { title: 'طلبات جديدة', sub: 'مستنية الاستلام' },
-    progress: { title: 'طلبات جاري تنفيذها', sub: 'تحت المراجعة' },
-    finishing: { title: 'طلبات جاري الانتهاء', sub: 'في الختم أو التنفيذ' },
-    done: { title: 'طلبات تم تسليمها', sub: 'جاهزة للاستلام' }
+    progress: { title: 'طلبات جاري مراجعتها', sub: 'تحت المراجعة' },
+    done: { title: 'طلبات انتهت', sub: 'جاهزة للاستلام' }
   };
 
   function openStatDetail(kind) {
@@ -6072,8 +6146,8 @@ window.LOTUS_SEED = {
     return d.getTime();
   }
 
-  var STATUS_SHORT = { 'new': 'استلام', progress: 'مراجعة', finishing: 'تنفيذ', done: 'انتهاء' };
-  var STATUS_ORDER = ['new', 'progress', 'finishing', 'done'];
+  var STATUS_SHORT = { 'new': 'استلام', progress: 'مراجعة', done: 'انتهاء' };
+  var STATUS_ORDER = ['new', 'progress', 'done'];
 
   function isArchived(r) {
     return !!(r && r.archivedAt);
@@ -6099,7 +6173,8 @@ window.LOTUS_SEED = {
   }
 
   function nextStatus(r) {
-    return r.status === 'new' ? 'progress' : r.status === 'progress' ? 'finishing' : r.status === 'finishing' ? 'done' : '';
+    var k = L.normalizeStatus(r.status);
+    return k === 'new' ? 'progress' : k === 'progress' ? 'done' : '';
   }
 
   function advanceLabel(status) {
@@ -6128,7 +6203,7 @@ window.LOTUS_SEED = {
 
     return requestList().filter(function (r) {
       if (!!f.archived !== isArchived(r)) return false;
-      if (f.status !== 'all' && r.status !== f.status) return false;
+      if (f.status !== 'all' && L.normalizeStatus(r.status) !== f.status) return false;
       if (f.service && r.serviceId !== f.service) return false;
       if (f.employee && r.employee !== f.employee) return false;
       if (from && ts(r.createdAt) < from) return false;
@@ -6140,8 +6215,8 @@ window.LOTUS_SEED = {
       return true;
     }).sort(function (a, b) {
       if (f.status === 'all' && !f.archived) {
-        var order = { 'new': 0, progress: 1, finishing: 2, done: 3 };
-        var d = (order[a.status] || 0) - (order[b.status] || 0);
+        var order = { 'new': 0, progress: 1, finishing: 1, done: 2 };
+        var d = (order[L.normalizeStatus(a.status)] || 0) - (order[L.normalizeStatus(b.status)] || 0);
         if (d) return d;
       }
       return ts(b.createdAt) - ts(a.createdAt);
@@ -6150,15 +6225,16 @@ window.LOTUS_SEED = {
 
   function renderRequests(host) {
     if (!filtersInited) { state.filters = defaultFilters(); filtersInited = true; }
+    /* أول ما الشاشة تفتح، العدّاد بيتنضف */
+    if (newRequestsCount() > 0 || el('bellBadge')) markRequestsSeen();
     var services = serviceList();
     var names = employeeNames();
 
     host.innerHTML =
       '<div class="stat-grid">' +
-        statCard('طلبات جديدة', 0, 'مستنية الاستلام', 'stat-new', 'rqNew') +
-        statCard('جاري', 0, 'تحت المراجعة', 'stat-progress', 'rqProgress') +
-        statCard('جاري الانتهاء', 0, 'في الختم أو التنفيذ', 'stat-finishing', 'rqFinishing') +
-        statCard('تم اليوم', 0, 'جاهزة للاستلام', 'stat-done', 'rqDone') +
+        statCard('استلام الطلب', 0, 'مستنية الاستلام', 'stat-new', 'rqNew') +
+        statCard('جاري مراجعة الطلب', 0, 'تحت المراجعة', 'stat-progress', 'rqProgress') +
+        statCard('انتهاء اليوم', 0, 'جاهزة للاستلام', 'stat-done', 'rqDone') +
       '</div>' +
 
       '<div class="toolbar">' +
@@ -6173,10 +6249,9 @@ window.LOTUS_SEED = {
       '<div class="toolbar">' +
         '<div class="tabs" id="rqTabs">' +
           '<button class="tab is-active" data-status="all">الكل</button>' +
-          '<button class="tab" data-status="new">جديد</button>' +
-          '<button class="tab" data-status="progress">جاري</button>' +
-          '<button class="tab" data-status="finishing">جاري الانتهاء</button>' +
-          '<button class="tab" data-status="done">تم</button>' +
+          '<button class="tab" data-status="new">استلام</button>' +
+          '<button class="tab" data-status="progress">مراجعة</button>' +
+          '<button class="tab" data-status="done">انتهاء</button>' +
         '</div>' +
         '<span class="count muted" id="rqCount" style="font-size:12px"></span>' +
         '<div class="grow"></div>' +
@@ -6263,8 +6338,7 @@ window.LOTUS_SEED = {
 
     animateNumber(el('rqNew'), counts['new']);
     animateNumber(el('rqProgress'), counts.progress);
-    animateNumber(el('rqFinishing'), counts.finishing);
-    animateNumber(el('rqDone'), today.filter(function (r) { return r.status === 'done'; }).length);
+    animateNumber(el('rqDone'), today.filter(function (r) { return L.normalizeStatus(r.status) === 'done'; }).length);
 
     var now = new Date();
     el('rqCount').textContent = list.length + ' طلب في ' + monthName(now) +
@@ -6357,7 +6431,7 @@ window.LOTUS_SEED = {
     var host = el('reportPanel');
     if (!host) return;
     var todayCount = requestList().filter(function (r) { return ts(r.createdAt) >= todayStart(); }).length;
-    var finishingCount = requestList().filter(function (r) { return r.status === 'finishing'; }).length;
+    var finishingCount = requestList().filter(function (r) { return L.normalizeStatus(r.status) === 'progress'; }).length;
 
     host.innerHTML =
       '<div class="panel-head"><h2>تقرير للطباعة A4 أبيض وأسود</h2></div>' +
@@ -6365,7 +6439,7 @@ window.LOTUS_SEED = {
       '<div class="panel-head" style="border-top:1px solid var(--line)"><h2>طباعة سريعة</h2></div>' +
       '<div class="quick-list">' +
         '<button class="quick-item" type="button" data-quick="today"><span>طلبات اليوم — كل الخدمات</span><b>' + todayCount + '</b></button>' +
-        '<button class="quick-item" type="button" data-quick="finishing"><span>الطلبات الجاري إنهاؤها</span><b>' + finishingCount + '</b></button>' +
+        '<button class="quick-item" type="button" data-quick="progress"><span>الطلبات الجاري مراجعتها</span><b>' + finishingCount + '</b></button>' +
         '<button class="quick-item" type="button" data-quick="student"><span>كشف طالب واحد بكوده</span><b>—</b></button>' +
       '</div>' +
       '<div class="legend">' +
@@ -6399,7 +6473,7 @@ window.LOTUS_SEED = {
       return {
         name: s.name,
         total: items.length,
-        progress: items.filter(function (r) { return r.status === 'progress' || r.status === 'finishing'; }).length,
+        progress: items.filter(function (r) { return L.normalizeStatus(r.status) === 'progress'; }).length,
         done: items.filter(function (r) { return r.status === 'done'; }).length
       };
     }).filter(function (row) { return row.total > 0; });
@@ -6487,7 +6561,7 @@ window.LOTUS_SEED = {
             '<input class="input num" id="reqWhatsapp" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" value="' + escapeAttr(r.whatsapp || '') + '"></div>' +
           '<div class="field field-sm"><label class="field-label" for="reqNote">ملاحظة للطالب</label>' +
             '<input class="input" id="reqNote" placeholder="مثال: الورق في الختم" value="' +
-              escapeAttr((r.stages && r.stages.finishing && r.stages.finishing.note) || '') + '"></div>' +
+              escapeAttr((r.stages && ((r.stages.review && r.stages.review.note) || (r.stages.finishing && r.stages.finishing.note))) || '') + '"></div>' +
         '</div>',
       footer: '<button class="btn btn-ghost" type="button" data-delete style="color:#B3261E;margin-inline-end:auto">حذف الطلب</button>' +
               '<button class="btn btn-ghost" type="button" data-cancel>إلغاء</button>' +
@@ -6586,7 +6660,7 @@ window.LOTUS_SEED = {
     }
     if (!out.length) {
       var st = (r && r.stages) || {};
-      var steps = [['received', 'new'], ['review', 'progress'], ['finishing', 'finishing'], ['ready', 'done']];
+      var steps = [['received', 'new'], ['review', 'progress'], ['finishing', 'progress'], ['ready', 'done']];
       var prev = '';
       steps.forEach(function (pair) {
         var stg = st[pair[0]];
@@ -6629,7 +6703,7 @@ window.LOTUS_SEED = {
     var now = Date.now();
     var status = opts.status;
     var employee = opts.employee;
-    var stageKey = status === 'new' ? 'received' : status === 'progress' ? 'review' : status === 'finishing' ? 'finishing' : 'ready';
+    var stageKey = status === 'new' ? 'received' : status === 'progress' ? 'review' : 'ready';
     var stages = JSON.parse(JSON.stringify(request.stages || {}));
     stages[stageKey] = stages[stageKey] || {};
     if (!stages[stageKey].at) stages[stageKey].at = now;
@@ -6860,8 +6934,8 @@ window.LOTUS_SEED = {
       printReport(list, isoDate(new Date()), isoDate(new Date()));
       return;
     }
-    if (kind === 'finishing') {
-      printReport(requestList().filter(function (r) { return r.status === 'finishing'; }), state.filters.from, state.filters.to);
+    if (kind === 'progress') {
+      printReport(requestList().filter(function (r) { return L.normalizeStatus(r.status) === 'progress'; }), state.filters.from, state.filters.to);
       return;
     }
     var code = prompt('اكتب كود الطالب');
@@ -7597,7 +7671,6 @@ window.LOTUS_SEED = {
     var STATUS_KEY_NAMES = {
       'new': 'جديد — أول ما الطلب يتسجل',
       progress: 'جاري',
-      finishing: 'جاري الانتهاء',
       done: 'تم / جاهز للاستلام'
     };
     var c = state.config || {};
@@ -8155,12 +8228,7 @@ window.LOTUS_SEED = {
     state.requests = previewRequests();
     base = previewStub();
 
-    var badge = el('navNewBadge');
-    if (badge) {
-      var fresh = Object.keys(state.requests).filter(function (k) { return state.requests[k].status === 'new'; }).length;
-      badge.textContent = fresh;
-      badge.classList.toggle('hidden', fresh === 0);
-    }
+    updateBadges();
 
     el('loginPage').classList.add('hidden');
     el('adminShell').classList.remove('hidden');
@@ -8188,6 +8256,18 @@ window.LOTUS_SEED = {
   /* ============================================================
      التشغيل
      ============================================================ */
+  /* الجرس: تفويض على مستوى الصفحة عشان يشتغل في كل الأوضاع */
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('#bellBtn') : null;
+    if (!t) return;
+    if (location.hash === '#/requests') {
+      markRequestsSeen();
+      refresh();
+    } else {
+      location.hash = '#/requests';
+    }
+  });
+
   function boot() {
     var params = new URLSearchParams(location.search);
     var wantsPreview = params.get('preview') === '1';
